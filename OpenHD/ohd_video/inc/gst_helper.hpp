@@ -784,11 +784,11 @@ static std::string createRecordingForVideoCodec(
     const VideoCodec videoCodec, const std::string& out_filename) {
   std::stringstream ss;
   // don't forget the white space before the " t." !
-  ss << " t. ! queue ! ";
+  ss << " t. ! queue ! autovideoconvert ! ";
   if (videoCodec == VideoCodec::H264) {
-    ss << "h264parse ! ";
+    ss << "nvv4l2h264enc ! h264parse ! ";
   } else if (videoCodec == VideoCodec::H265) {
-    ss << "h265parse ! ";
+    ss << "nvv4l2h265enc ! h265parse ! ";
   }
   // ss <<"mp4mux ! filesink location="<<out_filename;
   if (videoCodec == VideoCodec::H264 || videoCodec == VideoCodec::H265) {
@@ -910,84 +910,181 @@ static std::string create_dummy_filesrc_stream(const CameraSettings& settings) {
   return ss.str();
 }
 
-static std::string create_nvarguscamerasrc(const CameraSettings& settings) {
-  std::stringstream ss;
-  ss << "nvarguscamerasrc do-timestamp=true ! ";
-  ss << "video/x-raw(memory:NVMM), format=NV12, ";
-  ss << "width=" << settings.streamed_video_format.width << ", ";
-  ss << "height=" << settings.streamed_video_format.height << ", ";
-  ss << "framerate=" << settings.streamed_video_format.framerate << "/1 ! ";
-  return ss.str();
-}
 // For jetson we have a nice separation between camera / ISP and encoder
 // This creates the encoding part of the gstreamer pipeline
-static std::string create_nvidia_encoder_pipeline(
-    const CameraSettings& settings) {
-  std::stringstream ss;
-  // Consti10: I would like to use the nvv4l2h264/5encoder, but r.n it looks to
-  // me as if the stream created by it cannot be decoded properly by multiple
-  // platform(s). With the omxh26Xdec equivalents, this issue does not exist.
-  // UPDATE: It is even more complicated. For h264, we need to use omx encode
-  // and nvv4 decode For h265, we need to use nvv4 encode and nvv4 decode
-  // https://developer.download.nvidia.com/embedded/L4T/r31_Release_v1.0/Docs/Accelerated_GStreamer_User_Guide.pdf?E_vSS50FKrZaJBjDtnCBmtaY8hWM1QCYlMHtXBqvZ_Jeuw0GXuLNaQwMBWUDABSnWCD-p8ABlBpBpP-kb2ADgWugbW8mgGPxUWJG_C4DWaL1yKjUVMy1AxH1RTaGOW82yFJ549mea--FBPuZUH3TT1MoEd4-sgdrZal5qr1J0McEFeFaVUc&t=eyJscyI6InJlZiIsImxzZCI6IlJFRi1kb2NzLm52aWRpYS5jb21cLyJ9
-  // jetson is also bits per second
-  const auto bitrateBitsPerSecond =
-      openhd::kbits_to_bits_per_second(settings.h26x_bitrate_kbits);
-  if (settings.streamed_video_format.videoCodec == VideoCodec::H264) {
-    const bool use_omx_encoder = true;
-    if (use_omx_encoder) {
-      // for omx control-rate=2 means constant, in constrast to nvv4l2h264enc
-      ss << "omxh264enc control-rate=2 insert-sps-pps=true bitrate="
-         << bitrateBitsPerSecond << " ";
-      ss << "iframeinterval=" << settings.h26x_keyframe_interval << " ";
-      // this was added to test if it fixes issues when decoding jetson h264 on
-      // rpi
-      ss << "insert-vui=true ";
-      ss << "! ";
-    } else {
-      ss << "nvv4l2h264enc control-rate=1 insert-sps-pps=true bitrate="
-         << bitrateBitsPerSecond << " ";
-      ss << "iframeinterval=" << settings.h26x_keyframe_interval << " ";
-      // https://forums.developer.nvidia.com/t/high-decoding-latency-for-stream-produced-by-nvv4l2h264enc-compared-to-omxh264enc/159517
-      // https://forums.developer.nvidia.com/t/parameter-poc-type-missing-on-jetson-though-mentioned-in-the-documentation/164545
-      // NOTE: This is quite important, without it jetson nvv4l2decoder cannot
-      // properly decode (confirmed) (WTF nvidia you cannot encode your own data
-      // haha ;) ) As well as a lot of phones (confirmed) and perhaps the
-      // rpi,too (not confirmed).
-      ss << "poc-type=2 ";
-      // TODO should we make max-perf-enable on by default ?
-      ss << "maxperf-enable=true ";
-      ss << "! ";
+    static std::string create_nvidia_encoder_pipeline(
+            const CameraSettings &settings) {
+        std::stringstream ss;
+        // Consti10: I would like to use the nvv4l2h264/5encoder, but r.n it looks to
+        // me as if the stream created by it cannot be decoded properly by multiple
+        // platform(s). With the omxh26Xdec equivalents, this issue does not exist.
+        // UPDATE: It is even more complicated. For h264, we need to use omx encode
+        // and nvv4 decode For h265, we need to use nvv4 encode and nvv4 decode
+        // https://developer.download.nvidia.com/embedded/L4T/r31_Release_v1.0/Docs/Accelerated_GStreamer_User_Guide.pdf?E_vSS50FKrZaJBjDtnCBmtaY8hWM1QCYlMHtXBqvZ_Jeuw0GXuLNaQwMBWUDABSnWCD-p8ABlBpBpP-kb2ADgWugbW8mgGPxUWJG_C4DWaL1yKjUVMy1AxH1RTaGOW82yFJ549mea--FBPuZUH3TT1MoEd4-sgdrZal5qr1J0McEFeFaVUc&t=eyJscyI6InJlZiIsImxzZCI6IlJFRi1kb2NzLm52aWRpYS5jb21cLyJ9
+        // jetson is also bits per second
+        const auto bitrateBitsPerSecond =
+                openhd::kbits_to_bits_per_second(settings.h26x_bitrate_kbits);
+        if (settings.streamed_video_format.videoCodec == VideoCodec::H264) {
+            ss << "nvv4l2h264enc";
+        } else if (settings.streamed_video_format.videoCodec == VideoCodec::H265) {
+            ss << "nvv4l2h265enc";
+        } else {
+            throw std::runtime_error("use a better codec");
+        }
+        ss << " control-rate=1 insert-sps-pps=true "
+           << "bitrate=" << bitrateBitsPerSecond << " ";
+        // TODO what is the difference between iframeinterval and idrinterval
+        ss << "iframeinterval=" << settings.h26x_keyframe_interval << " ";
+        ss << "maxperf-enable=true ! ";
+        return ss.str();
     }
-  } else if (settings.streamed_video_format.videoCodec == VideoCodec::H265) {
-    const bool use_omx_encoder = false;
-    if (use_omx_encoder) {
-      // for omx control-rate=2 means constant, in contrast to nvv4l2h264enc
-      ss << "omxh265enc control-rate=2 insert-sps-pps=true bitrate="
-         << bitrateBitsPerSecond << " ";
-      ss << "iframeinterval=" << settings.h26x_keyframe_interval << " ";
-      ss << "! ";
-    } else {
-      ss << "nvv4l2h265enc control-rate=1 insert-sps-pps=true bitrate="
-         << bitrateBitsPerSecond << " ";
-      // TODO what is the difference between iframeinterval and idrinterval
-      ss << "iframeinterval=" << settings.h26x_keyframe_interval << " ";
-      ss << "idrinterval=" << settings.h26x_keyframe_interval << " ";
-      ss << "maxperf-enable=true ";
-      ss << "! ";
-    }
-  } else {
-    assert(false);
-  }
-  return ss.str();
-}
 
-static std::string create_nvidia_xavier_stream(const CameraSettings& settings) {
-  std::stringstream ss;
-  ss << create_nvarguscamerasrc(settings);
-  ss << create_nvidia_encoder_pipeline(settings);
-  return ss.str();
-}
+    static std::string create_nvidia_camerasrc(const CameraSettings &settings) {
+        //check for pre-encoded: https://superuser.com/questions/549314/v4l2-issues-with-webcam-encoded-to-h-264
+        std::uint32_t width{}, height{}, fps_num{}, fps_den{};
+        std::string format;
+        bool found_wh = false;
+        bool found_fps = false;
+        bool is_usb = false;
+        std::string dev_path;
+        std::uint32_t desired_width = std::max(settings.streamed_video_format.width, settings.recorded_video_format.width);
+        std::uint32_t desired_height = std::max(settings.streamed_video_format.height, settings.recorded_video_format.height);
+        std::uint32_t desired_framerate = std::max(settings.streamed_video_format.framerate, settings.recorded_video_format.framerate);
+        for (const auto &it: std::filesystem::directory_iterator("/sys/class/video4linux")) {
+            auto path = "/dev/" / it.path().filename();
+            int fd = open(path.c_str(), O_RDWR);
+            if (fd == -1) {
+                perror("open");
+                continue;
+            }
+            v4l2_capability cap{};
+            if (ioctl(fd, VIDIOC_QUERYCAP, &cap) == -1) {
+                perror("ioctl(VIDIOC_QUERYCAP)");
+                close(fd);
+                continue;
+            }
+            if (!(cap.capabilities & V4L2_CAP_VIDEO_CAPTURE)) {
+                std::cerr << "not video capture\n";
+                close(fd);
+                continue;
+            }
+            is_usb = reinterpret_cast<const char*>(cap.driver) == std::string_view("uvcvideo");
+            v4l2_fmtdesc fmt{};
+            fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            errno = 0;
+            int ret = -1;
+            for (unsigned i = 1; (ret = ioctl(fd, VIDIOC_ENUM_FMT, &fmt)) != -1 && errno != EINVAL; i++) {
+                v4l2_frmsizeenum frm_size{};
+                frm_size.pixel_format = fmt.pixelformat;
+                v4l2_frmivalenum frm_ival{};
+                if (fmt.pixelformat == v4l2_fourcc('Z', '1', '6', ' ') ||
+                    fmt.pixelformat == v4l2_fourcc('G', 'R', 'E', 'Y') ||
+                    fmt.pixelformat == v4l2_fourcc('U', 'Y', 'V', 'Y') ||
+                    fmt.pixelformat == v4l2_fourcc('Y', '8', 'I', ' ') ||
+                    fmt.pixelformat == v4l2_fourcc('Y', '1', '2', 'I') || !fmt.pixelformat) {
+                    goto inc_idx;
+                }
+                for (int j = 1; !found_wh && ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &frm_size) != -1; j++) {
+                    found_wh = frm_size.type & V4L2_FRMSIZE_TYPE_DISCRETE &&
+                               frm_size.discrete.width == desired_width
+                               && frm_size.discrete.height == desired_height;
+                    if (found_wh || frm_size.type & V4L2_FRMSIZE_TYPE_DISCRETE && frm_size.discrete.width > width
+                                    && frm_size.discrete.height > height) {
+                        width = frm_size.discrete.width;
+                        height = frm_size.discrete.height;
+                        format = std::string(reinterpret_cast<char *>(&fmt.pixelformat), sizeof(fmt.pixelformat));
+                        dev_path = path;
+                    }
+                    std::memset(&frm_size, 0, sizeof(frm_size));
+                    frm_size.pixel_format = fmt.pixelformat;
+                    frm_size.index = j;
+                }
+
+                frm_ival.pixel_format = fmt.pixelformat;
+                frm_ival.width = width;
+                frm_ival.height = height;
+                for (int j = 1; !found_fps && ioctl(fd, VIDIOC_ENUM_FRAMEINTERVALS, &frm_ival) != -1; j++) {
+                    found_fps = frm_ival.type & V4L2_FRMIVAL_TYPE_DISCRETE &&
+                                desired_framerate * frm_ival.discrete.numerator ==
+                                frm_ival.discrete.denominator;
+                    if (found_fps || frm_ival.type & V4L2_FRMIVAL_TYPE_DISCRETE && (fps_num == 0 || fps_num *
+                                                                                                    frm_ival.discrete.numerator >
+                                                                                                    fps_den *
+                                                                                                    frm_ival.discrete.denominator)) {
+                        fps_num = frm_ival.discrete.denominator;
+                        fps_den = frm_ival.discrete.numerator;
+                    }
+                    std::memset(&frm_ival, 0, sizeof(frm_ival));
+                    frm_ival.pixel_format = fmt.pixelformat;
+                    frm_ival.width = width;
+                    frm_ival.height = height;
+                    frm_ival.index = j;
+                }
+                inc_idx:
+                std::memset(&fmt, 0, sizeof(fmt));
+                fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+                fmt.index = i;
+                errno = 0;
+            }
+
+            close(fd);
+            if (found_wh && found_fps) {
+                std::stringstream ss;
+                if (is_usb) {
+                    ss << "v4l2src device=" << dev_path << " ! video/x-raw,width="
+                       << desired_width << ",height=" << desired_height;
+                    ss << ",framerate=" << desired_framerate << "/1" /*<< ",format=" << format*/
+                       << " ! autovideoconvert ! ";
+                } else {
+                    ss << "nvarguscamerasrc do-timestamp=true ! ";
+                    ss << "video/x-raw(memory:NVMM), format=NV12, ";
+                    ss << "width=" << desired_width << ", ";
+                    ss << "height=" << desired_height << ", ";
+                    ss << "framerate=" << desired_framerate << "/1 ! ";
+                }
+                ss << "tee name=t ! autovideoconvert ! "
+                      "video/x-raw(memory:NVMM), width="
+                   << settings.streamed_video_format.width
+                   << ", height=" << settings.streamed_video_format.height
+                   << ", framerate=" << settings.streamed_video_format.framerate
+                   << "/1 ! ";
+                return ss.str();
+            }
+        }
+        if (!format.empty()) {
+            std::stringstream ss;
+            if (is_usb) {
+                ss << "v4l2src device=" << dev_path << " ! video/x-raw,width=" << width << ",height=" << height;
+                ss << ",framerate=" << fps_num << '/' << fps_den << ",format=" << format;
+                ss << " ! autovideoconvert ! video/x-raw(memory:NVMM) ! ";
+            } else {
+                ss << "nvarguscamerasrc do-timestamp=true ! ";
+                ss << "video/x-raw(memory:NVMM), format=NV12, ";
+                ss << "width=" << desired_width << ", ";
+                ss << "height=" << desired_height << ", ";
+                ss << "framerate=" << desired_framerate << "/1 ! ";
+            }
+            ss << "tee name=t ! autovideoconvert ! video/x-raw(memory:NVMM), "
+                  "width="
+               << settings.streamed_video_format.width
+               << ", height=" << settings.streamed_video_format.height
+               << ", framerate=" << settings.streamed_video_format.framerate
+               << "/1 ! ";
+            return ss.str();
+        }
+        if (is_usb) {
+            return "v4l2src ! video/x-raw,width=1920,height=1080,framerate=30/1 ! autovideoconvert ! video/x-raw(memory:NVMM) ! tee name=t ! autovideoconvert ! video/x-raw(memory:NVMM), width=1280, height=720, framerate=30/1 ! ";
+        } else {
+            return "nvarguscamerasrc ! video/x-raw(memory:NVMM), width=1920, height=1080, framerate=30/1 ! tee name=t ! autovideoconvert ! video/x-raw(memory:NVMM), width=1280, height=720, framerate=30/1 ! ";
+        }
+    }
+
+    static std::string create_nvidia_xavier_stream(const CameraSettings &settings) {
+        std::stringstream ss;
+        ss << create_nvidia_camerasrc(settings);
+        ss << create_nvidia_encoder_pipeline(settings);
+        return ss.str();
+    }
 
 }  // namespace OHDGstHelper
 #endif  // OPENHD_OHDGSTHELPER_H

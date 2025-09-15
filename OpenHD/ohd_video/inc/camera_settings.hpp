@@ -77,6 +77,7 @@ struct CameraSettings {
   // if a camera supports a given resolution / framerate properly yet) Note that
   // this default value is overridden in case we know more about the camera(s).
   VideoFormat streamed_video_format{VideoCodec::H264, 640, 480, 30};
+  VideoFormat recorded_video_format{VideoCodec::H264, 640, 480, 30};
   // The settings below can only be implemented on a "best effort" manner -
   // changing them does not necessarily mean the camera supports changing them.
   // Unsupported settings have to be ignored during pipeline construction In

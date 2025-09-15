@@ -137,6 +137,10 @@ static int internal_discover_platform() {
         openhd::log::get_default()->warn("Detected Rockchip RV1106");
         return X_PLATFORM_TYPE_ROCKCHIP_RV1106;
       }
+      std::regex nvidia_regex("nvidia,p\\d{4}-\\d{4}\+p\\d{4}-\\d{4}-[a-z]+,(p\\d{4})-(\\d{4})nvidia,([a-z]+\\d+)");
+      if (regex_search(compatible_content, sm, nvidia_regex) && sm[1] == "p3767" && sm[2].substr(0, 3) == "000" && sm[2][3] - '0' >= 3 && sm[2][3] - '0' <= 5) {
+        return X_PLATFORM_TYPE_NVIDIA_XAVIER;
+      }
     }
 
     openhd::log::get_default()->warn("No specific Rockchip match found.");
@@ -241,6 +245,8 @@ std::string x_platform_type_to_string(int platform_type) {
       return "QUALCOMM_QCS405";
     case X_PLATFORM_TYPE_QUALCOMM_QRB5165:
       return "QUALCOMM_QRB5165";
+    case X_PLATFORM_TYPE_NVIDIA_XAVIER:
+      return "NVIDIA_XAVIER";
     default:
       std::stringstream ss;
       ss << "ERR-UNDEFINED{" << platform_type << "}";
@@ -282,7 +288,9 @@ int get_fec_max_block_size_for_platform() {
       platform_type == X_PLATFORM_TYPE_QUALCOMM_QCS405) {
     return 50;
   }
-
+  if (platform_type == X_PLATFORM_TYPE_NVIDIA_XAVIER) {
+    return 50;
+  }
   return 20;
 }
 
@@ -342,4 +350,7 @@ bool OHDPlatform::is_qcs405() const {
 
 bool OHDPlatform::is_qrb5165() const {
   return platform_type == X_PLATFORM_TYPE_QUALCOMM_QRB5165;
+}
+bool OHDPlatform::is_nv_xavier() const {
+  return platform_type == X_PLATFORM_TYPE_NVIDIA_XAVIER;
 }

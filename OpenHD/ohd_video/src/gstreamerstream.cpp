@@ -235,7 +235,7 @@ void GStreamerStream::setup() {
   // enabled.
   if (ADD_RECORDING_TO_PIPELINE) {
     m_console->info("Air recording active");
-    pipeline_content << "tee name=t ! ";
+    //pipeline_content << "tee name=t ! ";
   }
   // After we've written the parts for the different camera implementation(s) we
   // just need to append the rtp part and the udp out add rtp part

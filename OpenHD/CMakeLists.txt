@@ -4,6 +4,16 @@ project(OpenHD)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+link_directories(/home/builder/rpi/usr/lib)
+include_directories(/home/builder/rpi/usr/include)
+list(APPEND CMAKE_MODULE_PATH "/home/builder/rpi/usr/lib/aarch64-linux-gnu/cmake")
+list(APPEND CMAKE_MODULE_PATH "/home/builder/rpi/usr/lib/aarch64-linux-gnu/cmake/Poco")
+set(PKG_CONFIG_EXECUTABLE "/usr/bin/pkg-config")
+set(CMAKE_SYSROOT "/home/builder/rpi")
+set(ENV{PKG_CONFIG_PATH} "${CMAKE_SYSROOT}/usr/lib/pkgconfig:${CMAKE_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig:${CMAKE_SYSROOT}/usr/share/pkgconfig")
+set(ENV{PKG_CONFIG_LIBDIR} "${CMAKE_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig:${CMAKE_SYSROOT}/usr/share/pkgconfig")
+set(ENV{PKG_CONFIG_SYSROOT_DIR} ${CMAKE_SYSROOT})
+#SET(CMAKE_CXX_FLAGS "-pg")
 
 # Allows to explicitly disable air support - removes a few dependencies
 option(ENABLE_AIR "Enable air support" ON)
@@ -52,4 +62,6 @@ if (HAVE_LIBATOMIC)
 endif()
 
 # Install the OpenHD executable
+# NOTE: We only install the OpenHD executable, the test_xxx execuatables are omitted
+# For development, just clone and build OpenHD on the pi / platform itself
 install(TARGETS openhd DESTINATION bin)
