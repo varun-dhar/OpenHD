@@ -10,3 +10,6 @@
 [submodule "OpenHD/ohd_interface/lib/wifibroadcast"]
 	path = OpenHD/ohd_interface/lib/wifibroadcast
 	url = https://github.com/OpenHD/wifibroadcast.git
+[submodule "OpenHD/ohd_telemetry/lib/atomic_queue"]
+	path = OpenHD/ohd_telemetry/lib/atomic_queue
+	url = https://github.com/max0x7ba/atomic_queue

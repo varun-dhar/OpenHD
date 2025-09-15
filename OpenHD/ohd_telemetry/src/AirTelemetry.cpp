@@ -72,11 +72,7 @@ void AirTelemetry::send_messages_fc(std::vector<MavlinkMessage>& messages) {
   // NOTE: Remember there is a hack in place for rc channels override in regards
   // to the sender sys id
   m_fc_serial->send_messages_if_enabled(generic);
-  {
-	  std::lock_guard<std::mutex> guard(tcp_sender_mtx);
-	  tcp_sender_queue.insert(tcp_sender_queue.end(), messages.begin(), messages.end());
-  }
-  tcp_sender_cv.notify_one();
+  tcp_sender_queue.push(messages);
 }
 
 void AirTelemetry::send_messages_ground_unit(
@@ -94,11 +90,7 @@ void AirTelemetry::send_messages_ground_unit(
     m_wb_endpoint->sendMessages(messages);
   }
   // Not technically correct, but works
-  {
-	  std::lock_guard<std::mutex> guard(tcp_sender_mtx);
-	  tcp_sender_queue.insert(tcp_sender_queue.end(), messages.begin(), messages.end());
-  }
-  tcp_sender_cv.notify_one();
+  tcp_sender_queue.push(messages);
 }
 
 void AirTelemetry::on_messages_fc(std::vector<MavlinkMessage>& messages) {
@@ -311,11 +303,10 @@ void AirTelemetry::set_link_handle(std::shared_ptr<OHDLink> link) {
 
 void AirTelemetry::run_tcp_sender(){
 	while(!stop_tcp_sender){
-		std::unique_lock<std::mutex> lock(tcp_sender_mtx);
-		tcp_sender_cv.wait(lock, [this]{return !tcp_sender_queue.empty();});
+		auto messages = tcp_sender_queue.pop();
 		if(m_tcp_server){
-			m_tcp_server->sendMessages(tcp_sender_queue);
+			m_tcp_server->sendMessages(messages);
 		}
-		tcp_sender_queue.clear();
+		messages.clear();
 	}
 }

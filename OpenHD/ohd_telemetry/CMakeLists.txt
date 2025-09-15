@@ -111,6 +111,7 @@ target_sources(OHDTelemetryLib PRIVATE ${sources})
 target_include_directories(OHDTelemetryLib 
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+	${CMAKE_CURRENT_SOURCE_DIR}/lib/atomic_queue/include
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 

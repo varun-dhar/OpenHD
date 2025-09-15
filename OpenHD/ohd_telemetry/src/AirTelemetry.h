@@ -44,6 +44,8 @@
 #include "openhd_link.hpp"
 #include "openhd_spdlog.h"
 
+#include <atomic_queue/atomic_queue.h>
+
 /**
  * OpenHD Air telemetry. Assumes a Ground instance running on the ground pi.
  */
@@ -123,9 +125,10 @@ class AirTelemetry : public MavlinkSystem {
   std::unique_ptr<TCPEndpoint> m_tcp_server = nullptr;
 
   std::atomic_bool stop_tcp_sender;
-  std::mutex tcp_sender_mtx;
-  std::condition_variable tcp_sender_cv;
-  std::vector<MavlinkMessage> tcp_sender_queue;
+
+  using OptimistAtomicQueue2 = atomic_queue::AtomicQueue2<std::vector<MavlinkMessage>, 1024, false, false, false, true>;
+
+  OptimistAtomicQueue2 tcp_sender_queue;
   std::thread tcp_sender;
 };
 
